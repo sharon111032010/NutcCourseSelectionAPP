@@ -26,6 +26,8 @@ public class SettingsActivity extends BaseActivity {
         swDefaultAny.setChecked(store.defaultMatchAny());
         swDefaultAny.setOnCheckedChangeListener((b, checked) -> store.setDefaultMatchAny(checked));
 
+        findViewById(R.id.btnSemesters).setOnClickListener(v ->
+                startActivity(new android.content.Intent(this, SemesterActivity.class)));
         findViewById(R.id.btnClearSchedule).setOnClickListener(v ->
                 confirm("清空我的課表", "確定要移除課表裡的全部 " + store.scheduleIds().size() + " 門課嗎？", () -> {
                     store.clearSchedule();
@@ -58,8 +60,9 @@ public class SettingsActivity extends BaseActivity {
 
     private void updateStorage() {
         String f = store.loadFilter().describe();
-        tvStorage.setText("課表：" + store.scheduleIds().size() + " 門\n"
-                + "收藏：" + store.favoriteIds().size() + " 門\n"
+        tvStorage.setText("目前學期：" + repo.semesterLabel() + "（" + repo.sourceLabel() + "）\n"
+                + "本學期課表：" + store.scheduleIds().size() + " 門\n"
+                + "本學期收藏：" + store.favoriteIds().size() + " 門\n"
                 + "篩選條件：" + (f.isEmpty() ? "未設定" : f));
     }
 }

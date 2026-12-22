@@ -9,12 +9,10 @@ import android.os.Bundle;
 import android.widget.TextView;
 
 import com.example.nutccourse.R;
-import com.example.nutccourse.data.CourseRepository;
+import com.example.nutccourse.crawler.NutcCrawler;
 
 /** 畫面 15：關於與資料說明。 */
 public class AboutActivity extends BaseActivity {
-    private static final String SOURCE_URL = "https://aisap.nutc.edu.tw/public/day/course_list.aspx?sem=1151";
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -25,7 +23,7 @@ public class AboutActivity extends BaseActivity {
         int parseErr = repo.countParseErrors();
         double ok = total == 0 ? 0 : 100.0 * (total - parseErr) / total;
         ((TextView) findViewById(R.id.tvDataStats)).setText(
-                "學期：" + CourseRepository.SEMESTER_LABEL + "（日間部）\n"
+                "學期：" + repo.semesterLabel() + "（日間部，" + repo.sourceLabel() + "）\n"
                         + "課程數：" + total + " 門\n"
                         + "開課班級：" + repo.countClasses() + " 個\n"
                         + "系所／開課單位：" + repo.departments().size() + " 個\n"
@@ -35,7 +33,7 @@ public class AboutActivity extends BaseActivity {
 
         findViewById(R.id.btnOpenSource).setOnClickListener(v -> {
             try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE_URL)));
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(NutcCrawler.courseListUrl(repo.semester()))));
             } catch (ActivityNotFoundException e) {
                 toast("找不到可以開啟網頁的 App");
             }

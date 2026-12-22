@@ -36,10 +36,21 @@ public class SimpleRowAdapter extends RecyclerView.Adapter<SimpleRowAdapter.VH> 
 
     private final List<Row> rows = new ArrayList<>();
     private final OnRowClick onClick;
+    private OnRowClick onLongClick;
 
     public SimpleRowAdapter(List<Row> rows, OnRowClick onClick) {
         this.rows.addAll(rows);
         this.onClick = onClick;
+    }
+
+    public void setOnLongClick(OnRowClick l) {
+        this.onLongClick = l;
+    }
+
+    public void setRows(List<Row> list) {
+        rows.clear();
+        rows.addAll(list);
+        notifyDataSetChanged();
     }
 
     @NonNull
@@ -56,6 +67,14 @@ public class SimpleRowAdapter extends RecyclerView.Adapter<SimpleRowAdapter.VH> 
         h.subtitle.setVisibility(r.subtitle == null ? View.GONE : View.VISIBLE);
         h.trailing.setText(r.trailing);
         h.itemView.setOnClickListener(v -> onClick.onClick(r));
+        if (onLongClick != null) {
+            h.itemView.setOnLongClickListener(v -> {
+                onLongClick.onClick(r);
+                return true;
+            });
+        } else {
+            h.itemView.setOnLongClickListener(null);
+        }
     }
 
     @Override

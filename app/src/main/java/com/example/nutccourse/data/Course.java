@@ -2,8 +2,9 @@ package com.example.nutccourse.data;
 
 import java.util.List;
 
-/** 一門課。欄位對應 courses_1151.json（由原專案爬蟲輸出整理而來）。 */
+/** 一門課。欄位對應 courses_{學期}.json。 */
 public class Course {
+    public String semester;        // 學期代碼，例如 1151
     public String id;              // course_id，例如 D16865
     public int ccid;
     public String name;
@@ -64,7 +65,8 @@ public class Course {
     }
 
     public String sourceUrl() {
-        return "https://aisap.nutc.edu.tw/public/day/course_details.aspx?sem=1151&ccid=" + ccid;
+        return "https://aisap.nutc.edu.tw/public/day/course_details.aspx?sem="
+                + (semester == null ? CourseRepository.BUNDLED_SEMESTER : semester) + "&ccid=" + ccid;
     }
 
     /** 用於排序：第一個時段的星期、節次。 */

@@ -16,7 +16,7 @@ import com.example.nutccourse.data.CourseRepository;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** 畫面 1：啟動畫面。在背景執行緒讀取 assets 裡的課程 JSON，讀完進首頁。 */
+/** 畫面 1：啟動畫面。在背景執行緒讀取目前學期的課程 JSON，讀完進首頁。 */
 public class SplashActivity extends AppCompatActivity {
     private static final long MIN_SHOW_MS = 700;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -36,7 +36,7 @@ public class SplashActivity extends AppCompatActivity {
                 int count = repo.all().size();
                 long wait = Math.max(0, MIN_SHOW_MS - (SystemClock.uptimeMillis() - start));
                 main.postDelayed(() -> {
-                    status.setText("已載入 " + count + " 門課");
+                    status.setText("已載入 " + repo.semesterLabel() + " 學期 " + count + " 門課");
                     startActivity(new Intent(this, MainActivity.class));
                     finish();
                 }, wait);

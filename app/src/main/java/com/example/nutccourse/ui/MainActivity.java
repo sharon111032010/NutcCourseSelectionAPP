@@ -8,12 +8,11 @@ import androidx.core.content.ContextCompat;
 
 import com.example.nutccourse.R;
 import com.example.nutccourse.data.Course;
-import com.example.nutccourse.data.CourseRepository;
 import com.example.nutccourse.logic.ScheduleLogic;
 
 import java.util.List;
 
-/** 畫面 2：首頁。統計列 + 十個功能入口。 */
+/** 畫面 2：首頁。目前學期、統計列 + 十個功能入口。 */
 public class MainActivity extends BaseActivity {
     private TextView tvMine, tvCredits, tvConflicts;
 
@@ -22,14 +21,17 @@ public class MainActivity extends BaseActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         setupToolbar(getString(R.string.title_home), false);
-        setToolbarSubtitle(CourseRepository.SEMESTER_LABEL + " 學期 · 日間部");
+        setToolbarSubtitle(repo.semesterLabel() + " 學期 · 日間部");
+        ((TextView) findViewById(R.id.tvSemester)).setText(
+                "📅  " + repo.semesterLabel() + " 學期（" + repo.sourceLabel() + "）");
+        findViewById(R.id.llSemester).setOnClickListener(v -> go(SemesterActivity.class));
 
         ((TextView) findViewById(R.id.tvStatCourses)).setText(String.valueOf(repo.all().size()));
         tvMine = findViewById(R.id.tvStatMine);
         tvCredits = findViewById(R.id.tvStatCredits);
         tvConflicts = findViewById(R.id.tvStatConflicts);
         ((TextView) findViewById(R.id.tvDataInfo)).setText(
-                "資料快照：" + repo.updatedAtLabel() + "　·　非學校官方系統");
+                repo.semesterLabel() + " 資料快照：" + repo.updatedAtLabel() + "　·　非學校官方系統");
 
         findViewById(R.id.tvFakeSearch).setOnClickListener(v -> go(SearchActivity.class));
         findViewById(R.id.cardSearch).setOnClickListener(v -> go(SearchActivity.class));

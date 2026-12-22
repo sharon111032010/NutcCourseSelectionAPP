@@ -7,6 +7,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -20,12 +23,14 @@ import java.util.Map;
 import java.util.TreeSet;
 
 /**
- * 課程資料來源。115-1 的資料寫死在 assets/courses_1151.json，
- * 啟動時讀一次放在記憶體，之後所有畫面共用。
+ * 課程資料來源，一次只載入「目前學期」。
+ *  - 115-1 內建在 assets/courses_1151.json，離線也能用
+ *  - 其他學期由 App 從學校網站下載，存在手機的 files/courses_{學期}.json
+ * 若某學期同時有內建與下載的版本，以下載（較新）的為準。
  */
 public class CourseRepository {
+    public static final String BUNDLED_SEMESTER = "1151";
     public static final String ASSET_FILE = "courses_1151.json";
-    public static final String SEMESTER_LABEL = "115-1";
 
     private static volatile CourseRepository instance;
 
@@ -33,6 +38,7 @@ public class CourseRepository {
     private final Map<String, Course> byId = new HashMap<>();
     private final String semester;
     private final String updatedAt;
+    private boolean fromDownload;
 
     private CourseRepository(List<Course> courses, String semester, String updatedAt) {
         this.courses = Collections.unmodifiableList(courses);
@@ -41,29 +47,102 @@ public class CourseRepository {
         for (Course c : courses) byId.put(c.id, c);
     }
 
-    /** 取得資料；第一次呼叫會同步讀檔（約 2MB），建議在 Splash 的背景執行緒先呼叫。 */
+    /**
+     * 取得目前學期的資料；學期換了或還沒載入時會同步讀檔（約 2MB），
+     * 建議在 Splash 的背景執行緒先呼叫。目前學期的資料若讀不到，會退回內建學期。
+     */
     public static CourseRepository get(Context context) {
-        if (instance == null) {
-            synchronized (CourseRepository.class) {
-                if (instance == null) {
-                    try {
-                        String json = readAsset(context.getApplicationContext(), ASSET_FILE);
-                        instance = fromJson(json);
-                    } catch (IOException | JSONException e) {
-                        throw new IllegalStateException("課程資料讀取失敗：" + e.getMessage(), e);
-                    }
+        Context app = context.getApplicationContext();
+        String current = new UserStore(app).currentSemester();
+        CourseRepository r = instance;
+        if (r != null && r.semester.equals(current)) return r;
+        synchronized (CourseRepository.class) {
+            if (instance != null && instance.semester.equals(current)) return instance;
+            try {
+                instance = load(app, current);
+            } catch (IOException | JSONException | RuntimeException e) {
+                if (current.equals(BUNDLED_SEMESTER)) {
+                    throw new IllegalStateException("課程資料讀取失敗：" + e.getMessage(), e);
+                }
+                new UserStore(app).setCurrentSemester(BUNDLED_SEMESTER);
+                try {
+                    instance = load(app, BUNDLED_SEMESTER);
+                } catch (IOException | JSONException e2) {
+                    throw new IllegalStateException("課程資料讀取失敗：" + e2.getMessage(), e2);
                 }
             }
+            return instance;
         }
-        return instance;
+    }
+
+    /** 讓下次 get() 重新讀檔（切換學期或重新下載後呼叫）。 */
+    public static synchronized void invalidate() {
+        instance = null;
     }
 
     public static boolean isLoaded() {
         return instance != null;
     }
 
-    private static String readAsset(Context ctx, String name) throws IOException {
-        try (InputStream in = ctx.getAssets().open(name)) {
+    private static CourseRepository load(Context ctx, String sem) throws IOException, JSONException {
+        File f = cacheFile(ctx, sem);
+        CourseRepository r;
+        if (f.exists()) {
+            r = fromJson(readFile(f));
+            r.fromDownload = true;
+        } else if (BUNDLED_SEMESTER.equals(sem)) {
+            r = fromJson(readStream(ctx.getAssets().open(ASSET_FILE)));
+        } else {
+            throw new IOException("尚未下載 " + semesterLabel(sem) + " 學期的資料");
+        }
+        return r;
+    }
+
+    // ---------- 各學期檔案 ----------
+
+    public static File cacheFile(Context ctx, String sem) {
+        return new File(ctx.getApplicationContext().getFilesDir(), "courses_" + sem + ".json");
+    }
+
+    public static boolean isBundled(String sem) {
+        return BUNDLED_SEMESTER.equals(sem);
+    }
+
+    public static boolean isDownloaded(Context ctx, String sem) {
+        return cacheFile(ctx, sem).exists();
+    }
+
+    /** 這個學期現在能不能直接開啟（內建或已下載）。 */
+    public static boolean isAvailable(Context ctx, String sem) {
+        return isBundled(sem) || isDownloaded(ctx, sem);
+    }
+
+    /** 先寫暫存檔再改名，避免寫到一半當掉留下壞檔。 */
+    public static void saveDownloaded(Context ctx, String sem, String json) throws IOException {
+        File target = cacheFile(ctx, sem);
+        File tmp = new File(target.getPath() + ".tmp");
+        try (FileOutputStream out = new FileOutputStream(tmp)) {
+            out.write(json.getBytes(StandardCharsets.UTF_8));
+        }
+        if (!tmp.renameTo(target)) throw new IOException("無法儲存課程資料");
+    }
+
+    public static boolean deleteDownloaded(Context ctx, String sem) {
+        return cacheFile(ctx, sem).delete();
+    }
+
+    /** "1151" → "115-1"、"1142" → "114-2"。 */
+    public static String semesterLabel(String sem) {
+        if (sem == null || sem.length() < 4) return String.valueOf(sem);
+        return sem.substring(0, sem.length() - 1) + "-" + sem.substring(sem.length() - 1);
+    }
+
+    private static String readFile(File f) throws IOException {
+        return readStream(new FileInputStream(f));
+    }
+
+    private static String readStream(InputStream input) throws IOException {
+        try (InputStream in = input) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[16 * 1024];
             int n;
@@ -81,7 +160,10 @@ public class CourseRepository {
         for (int i = 0; i < arr.length(); i++) {
             list.add(parseCourse(arr.getJSONObject(i)));
         }
-        return new CourseRepository(list, str(root, "semester"), str(root, "updated_at"));
+        String sem = str(root, "semester");
+        if (sem == null) sem = BUNDLED_SEMESTER;
+        for (Course c : list) c.semester = sem;
+        return new CourseRepository(list, sem, str(root, "updated_at"));
     }
 
     private static Course parseCourse(JSONObject o) throws JSONException {
@@ -158,6 +240,15 @@ public class CourseRepository {
 
     public String semester() {
         return semester;
+    }
+
+    public String semesterLabel() {
+        return semesterLabel(semester);
+    }
+
+    /** "內建" 或 "已下載"。 */
+    public String sourceLabel() {
+        return fromDownload ? "已下載" : "內建";
     }
 
     /** "2026-10-08T14:47:54+08:00" → "2026-10-08 14:47" */
